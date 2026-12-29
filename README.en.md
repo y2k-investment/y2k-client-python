@@ -8,6 +8,11 @@
 - Phase 1 opens **paper accounts** only. The markets are Korean stocks (`equity_kr_stock`) and US stocks (`equity_us_stock`), **long only** (you can sell only what you hold).
 - Orders cannot be cancelled yet (planned for phase 2). See "Cancelling orders" below.
 
+| Address | What it is for |
+|---|---|
+| `https://api.y2k-inv.com` | The execution desk. Your code sends orders and queries here (first argument of `Client`, environment variable `Y2K_DESK_URL`) |
+| [https://dash.y2k-inv.com](https://dash.y2k-inv.com) | The dashboard. View your account in a browser (section 4, "Viewing the dashboard") |
+
 ## 1. Installation
 
 Requirements: Python 3.9 or later and `cryptography` (for signing). Everything else is in the standard library.
@@ -36,12 +41,13 @@ public_key = generate_key("y2k_key.pem")   # only once, the first time
 ```python
 from y2k_client import Client
 
-c = Client("<desk address you were given>", key_file="y2k_key.pem", lang="en")
+c = Client("https://api.y2k-inv.com", key_file="y2k_key.pem", lang="en")
 r = c.apply(client_name="Example Research", contact="me@example.com", market_type="equity_kr_stock",
             requested_symbols=["005930", "000660"], requested_cash=10_000_000, note="paper test")
 print(r["status"], r["account_id"])        # pending CL_XXXXXXXX
 ```
 
+- Put **the email you will use to log in to the dashboard** in `contact`.
 - `client_name`, `contact` and `market_type` are required. `requested_symbols`, `requested_cash` and `note` state what you would like; the actual values are set at approval.
 - The application is signed with that key. The response is `202` with `status: pending` and an `account_id`. **Write this number down.**
 - Paper accounts also need an administrator's approval before you can order. Orders and queries sent before approval return `ACCOUNT_PENDING`; if the application is rejected they return `ACCOUNT_REJECTED`.
@@ -53,7 +59,7 @@ print(r["status"], r["account_id"])        # pending CL_XXXXXXXX
 After approval, create the client with your account number.
 
 ```python
-c = Client("<desk address you were given>", key_file="y2k_key.pem", account_id="CL_XXXXXXXX", lang="en")
+c = Client("https://api.y2k-inv.com", key_file="y2k_key.pem", account_id="CL_XXXXXXXX", lang="en")
 
 c.buy("005930", 10)                      # market buy
 c.buy("005930", 10, price=70000)         # limit buy (tif="day", expires at that day's regular close)
@@ -79,6 +85,14 @@ c.fills()            # [{order_id, symbol, side, qty, price, fee, ts}]
 - With `lang="en"`, error messages and the explanations in `detail` come in English (the codes are the same). The default is Korean.
 - **There is no function for the current price.** Take the prices you need for sizing and limit prices from your own data source. When an order arrives, the desk checks the limits and the limit-price band again using its own current price.
 - Paper trading costs: a fee of 0.015% (1.5 bp) of the traded amount on both buys and sells, plus a 0.20% transaction tax on sales of Korean stocks. Market orders fill 0.05% (5 bp) worse than the current price. Each fill shows its `price` and `fee` in `fills()`.
+
+### Viewing the dashboard
+
+- Once you are approved, the operator opens dashboard viewing for the email you gave when applying. If you log in before that, it says you have no access. If that continues after approval, ask the operator.
+- Go to [https://dash.y2k-inv.com](https://dash.y2k-inv.com), enter that email, and log in with the code sent to it. There is no password.
+- Go to "계좌" (Accounts) → "모의" (Paper) tab and choose your account to see the equity curve, holdings, open orders and recent fills (up to 50). You see only the accounts opened to you. The equity curve appears once 2 days of records have built up. "현황" (Overview) and "성과" (Performance) are for real accounts, so they are empty.
+- It is view only. Orders are placed only from code, and the screen may lag a little, so base order decisions on `account()` · `orders()`.
+- The dashboard screens are in Korean.
 
 ### Avoiding duplicate orders (client_request_id)
 
@@ -151,7 +165,7 @@ A successful response is `{"ok": true, ...}`. On failure the client code raises 
 
 ```python
 generate_key("y2k_key2.pem")                                  # new key (new file name)
-c = Client("<desk address you were given>", key_file="y2k_key2.pem", account_id="CL_XXXXXXXX", lang="en")
+c = Client("https://api.y2k-inv.com", key_file="y2k_key2.pem", account_id="CL_XXXXXXXX", lang="en")
 c.reconnect()                                                 # → status: pending, wait for approval
 ```
 
@@ -317,7 +331,7 @@ Prices come from the Toss Securities Open API. Orders go to your **Y2K paper acc
 - On the Toss Securities website (WTS), open Settings > Open API, create a key, and add the IP of the PC that will run this code to the allowed IPs. Without it every request is refused. To place orders, the investor-designated exchange must be set to "통합" (integrated).
 - Save the key in a file named `toss.json` as `{"client_id": "…", "client_secret": "…"}`. As in section 8, never give this file to anyone or commit it to git.
 - Apply for a paper account as in sections 1 to 3. Put `069500` in `requested_symbols`.
-- Set the environment variables: `TOSS_KEY_FILE` (path of the file above) and, for the paper account, also `Y2K_DESK_URL` · `Y2K_KEY_FILE` · `Y2K_ACCOUNT_ID`.
+- Set the environment variables: `TOSS_KEY_FILE` (path of the file above) and, for the paper account, also `Y2K_DESK_URL` (`https://api.y2k-inv.com`) · `Y2K_KEY_FILE` · `Y2K_ACCOUNT_ID`.
 
 ### Code
 
