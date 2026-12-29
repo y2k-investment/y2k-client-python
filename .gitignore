@@ -1,0 +1,10 @@
+__pycache__/
+*.egg-info/
+build/
+dist/
+.venv/
+
+# 비밀키 · 토스증권 키 (private keys)
+*.pem
+toss.json
+.env
