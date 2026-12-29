@@ -8,6 +8,11 @@
 - 1단계는 **모의 계좌**만 엽니다. 시장은 국내 주식(`equity_kr_stock`) · 미국 주식(`equity_us_stock`)이며, **롱만**(보유 안에서만 매도) 받습니다.
 - 주문 취소는 아직 없습니다(2단계). 아래 «주문 취소» 를 보십시오.
 
+| 주소 | 쓰는 곳 |
+|---|---|
+| `https://api.y2k-inv.com` | 체결 창구. 코드가 주문 · 조회를 보내는 곳(`Client` 의 첫 인자, 환경 변수 `Y2K_DESK_URL`) |
+| [https://dash.y2k-inv.com](https://dash.y2k-inv.com) | 대시보드. 브라우저로 계좌를 보는 곳(4절 «대시보드에서 보기») |
+
 ## 1. 설치
 
 필요한 것: Python 3.9 이상, `cryptography`(서명). 나머지는 표준 라이브러리만 씁니다.
@@ -36,12 +41,13 @@ public_key = generate_key("y2k_key.pem")   # 처음 한 번만
 ```python
 from y2k_client import Client
 
-c = Client("<안내받은 창구 주소>", key_file="y2k_key.pem")
+c = Client("https://api.y2k-inv.com", key_file="y2k_key.pem")
 r = c.apply(client_name="홍길동 리서치", contact="me@example.com", market_type="equity_kr_stock",
             requested_symbols=["005930", "000660"], requested_cash=10_000_000, note="모의 시험")
 print(r["status"], r["account_id"])        # pending CL_XXXXXXXX
 ```
 
+- `contact` 에는 **대시보드에 로그인할 이메일**을 적으십시오.
 - `client_name` · `contact` · `market_type` 은 반드시 줍니다. `requested_symbols` · `requested_cash` · `note` 는 바라는 바를 적는 칸이며, 실제 값은 승인할 때 정해집니다.
 - 신청은 그 키로 서명해 보냅니다. 응답은 `202` · `status: pending` 이며 `account_id` 를 줍니다. **이 번호를 적어 두십시오.**
 - 모의 계좌도 관리자 승인이 있어야 주문할 수 있습니다. 승인 전에 주문 · 조회를 보내면 `ACCOUNT_PENDING`, 거절되면 `ACCOUNT_REJECTED` 입니다.
@@ -53,7 +59,7 @@ print(r["status"], r["account_id"])        # pending CL_XXXXXXXX
 승인 뒤에는 계좌 번호를 넣어 만듭니다.
 
 ```python
-c = Client("<안내받은 창구 주소>", key_file="y2k_key.pem", account_id="CL_XXXXXXXX")
+c = Client("https://api.y2k-inv.com", key_file="y2k_key.pem", account_id="CL_XXXXXXXX")
 
 c.buy("005930", 10)                      # 시장가 매수
 c.buy("005930", 10, price=70000)         # 지정가 매수(tif="day", 그날 정규장 마감에 만료)
@@ -79,6 +85,14 @@ c.fills()            # [{order_id, symbol, side, qty, price, fee, ts}]
 - `lang="en"` 으로 만들면 오류 문구와 `detail` 의 설명이 영어로 옵니다(코드는 같습니다).
 - **현재가를 조회하는 함수는 없습니다.** 주문 수량 · 지정가를 정할 시세는 리서처가 쓰는 시세원에서 가져오십시오. 창구는 받을 때 자기 현재가로 한도 · 지정가 폭을 다시 검사합니다.
 - 모의 체결 비용: 수수료는 사고팔 때 모두 체결 금액의 0.015%(1.5bp), 국내 주식 매도는 거래세 0.20% 를 더합니다. 시장가는 현재가보다 0.05%(5bp) 불리하게 체결됩니다. 체결마다 `fills()` 의 `price` · `fee` 에 찍힙니다.
+
+### 대시보드에서 보기
+
+- 승인되면 운영자가 신청 때 적은 이메일에 대시보드 보기 권한을 엽니다. 그 전에 로그인하면 접근 권한이 없다고 나옵니다. 승인 뒤에도 그러면 운영자에게 요청하십시오.
+- [https://dash.y2k-inv.com](https://dash.y2k-inv.com) 에서 그 이메일을 넣고, 메일로 받은 인증 코드로 로그인합니다. 비밀번호는 없습니다.
+- «계좌» → «모의» 탭에서 자기 계좌를 고르면 수익 곡선 · 보유 · 미체결 · 최근 체결(50건까지)이 나옵니다. 권한이 열린 계좌만 보입니다. 수익 곡선은 기록이 2일 이상 쌓여야 나옵니다. «현황» · «성과» 는 실전 계좌용이라 비어 있습니다.
+- 보기만 됩니다. 주문은 코드로만 내며, 화면은 조금 늦게 바뀔 수 있으니 주문 판단은 `account()` · `orders()` 로 하십시오.
+- 대시보드 화면은 한국어입니다.
 
 ### 같은 주문을 두 번 사지 않게 (client_request_id)
 
@@ -151,7 +165,7 @@ except OSError:                                  # 타임아웃 · 연결 끊김
 
 ```python
 generate_key("y2k_key2.pem")                                  # 새 키(새 파일 이름)
-c = Client("<안내받은 창구 주소>", key_file="y2k_key2.pem", account_id="CL_XXXXXXXX")
+c = Client("https://api.y2k-inv.com", key_file="y2k_key2.pem", account_id="CL_XXXXXXXX")
 c.reconnect()                                                 # → status: pending, 승인을 기다림
 ```
 
@@ -317,7 +331,7 @@ def ask(fn, *args, tries=5, **kw):       # 조회는 모두 이걸로 부른다:
 - 토스증권 웹(WTS)의 설정 > Open API 에서 키를 만들고, 허용 IP 에 이 코드를 돌릴 PC 의 IP 를 넣습니다. 안 넣으면 모든 요청이 거절됩니다. 주문까지 내려면 투자자지시 거래소가 «통합» 이어야 합니다.
 - 받은 키를 `toss.json` 파일에 `{"client_id": "…", "client_secret": "…"}` 로 저장합니다. 이 파일도 8절처럼 남에게 주거나 깃에 커밋하지 마십시오.
 - 모의 계좌는 1~3절에 적힌 방법으로 신청합니다. `requested_symbols` 에 `069500` 을 넣으십시오.
-- 환경 변수를 둡니다: `TOSS_KEY_FILE`(위 파일 경로), 모의 계좌는 `Y2K_DESK_URL` · `Y2K_KEY_FILE` · `Y2K_ACCOUNT_ID` 도 둡니다.
+- 환경 변수를 둡니다: `TOSS_KEY_FILE`(위 파일 경로), 모의 계좌는 `Y2K_DESK_URL`(`https://api.y2k-inv.com`) · `Y2K_KEY_FILE` · `Y2K_ACCOUNT_ID` 도 둡니다.
 
 ### 코드
 
