@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "y2k-client"
+version = "0.1.1"
+description = "Signs and sends order and query requests to the Y2K execution desk"
+readme = "README.en.md"
+requires-python = ">=3.9"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+dependencies = ["cryptography"]
+
+[project.urls]
+Source = "https://github.com/y2k-investment/y2k-client-python"
+
+[tool.setuptools]
+packages = ["y2k_client"]
