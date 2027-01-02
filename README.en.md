@@ -78,7 +78,7 @@ c.fills()            # [{order_id, symbol, side, qty, price, fee, ts}]
 - Orders are answered with **`202` and `status: received`**. That means the order was received, not that it was filled. Check the result with `orders()` and `fills()`.
 - Order statuses: `received` → `accepted` (working) → `partially_filled` → `filled`, or `rejected` (`reason` holds the error code), `cancelled` (withdrawn), `unknown` (result not known).
 - Quantities are **whole shares**. Do not pass `price` for a market order. Market orders accept only `day` as the time in force.
-- Market orders are accepted **only during regular hours** (Korea: weekdays 09:00–15:30 KST; US: weekdays 09:30–16:00 New York time). The desk does not check a holiday calendar. A market order sent on a holiday is received and then ends as `rejected`. Limit orders are accepted outside regular hours too.
+- Market orders are accepted **only during regular hours** (Korea: weekdays 09:00–15:30 KST; US: weekdays 09:30–16:00 New York time). A market order sent on a holiday or outside these hours is refused with `MARKET_CLOSED`. Korea opens at 10:00 on the first trading day of the year, and the US closes early on early-close days. Limit orders are accepted outside regular hours too.
 - Limit prices must be a multiple of the **tick size**.
   - Korea: below KRW 2,000: 1 · below 5,000: 5 · below 20,000: 10 · below 50,000: 50 · below 200,000: 100 · below 500,000: 500 · above that: 1,000
   - US: 0.01 at $1 or more · 0.0001 below $1
@@ -382,12 +382,15 @@ def toss(path, token=None, account=None, body=None, **query):
     return out if token is None else out["result"]
 
 
-def read_signal(token, now):
+def read_signal(token, now, ordering):
     """From closes up to yesterday: (above yesterday, above the day before, last close). None on a holiday."""
     today = now.date().isoformat()
     calendar = toss("/api/v1/market-calendar/KR", token, date=today)
-    if not (calendar["today"].get("integrated") or {}).get("regularMarket"):
+    market = (calendar["today"].get("integrated") or {}).get("regularMarket")
+    if not market:
         return None
+    if ordering and now.isoformat()[:16] <= market["startTime"][:16]:   # the first trading day of the year opens at 10:00
+        sys.exit("The market is not open yet. Run this again after it opens.")
     candles = toss("/api/v1/candles", token, symbol=SYMBOL, interval="1d", count=LONG + 10)["candles"]
     days = sorted((c["timestamp"][:10], float(c["closePrice"])) for c in candles)
     days = [d for d in days if d[0] < today]   # today's bar is not finished, so leave it out
@@ -456,7 +459,7 @@ def main(mode, now):
         key = json.load(f)
     token = toss("/oauth2/token", body={"grant_type": "client_credentials", "client_id": key["client_id"],
                                         "client_secret": key["client_secret"]})["access_token"]
-    signal = read_signal(token, now)
+    signal = read_signal(token, now, bool(mode))
     if signal is None:
         return "The market is closed today"
     above, was_above, price = signal
@@ -493,7 +496,7 @@ if __name__ == "__main__":
 | 2 | `python golden_cross.py paper` | Orders on the Y2K paper account. Run it for a few weeks |
 | 3 | `python golden_cross.py live` | Orders on the real Toss Securities account. **Real money is spent** |
 
-- Run it once every weekday at 09:05 Korean time. Register it in Task Scheduler on Windows or cron on Linux. The PC must be on.
+- Run it once every weekday at 09:05 Korean time. Register it in Task Scheduler on Windows or cron on Linux. The PC must be on. The first trading day of the year opens at 10:00, so on that day run it once yourself at 10:05.
 - Test it on past data first. Include fees and taxes, and compare with simply holding.
 - Toss Securities has no paper trading. Start `live` with a small `BUDGET`.
 - `live` sells **all** of this symbol held in that account. Do not use it on a symbol you also hold for other reasons.

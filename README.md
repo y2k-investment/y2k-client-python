@@ -78,7 +78,7 @@ c.fills()            # [{order_id, symbol, side, qty, price, fee, ts}]
 - 주문은 **`202` · `status: received`** 로 받습니다. 받았다는 뜻이지 체결됐다는 뜻이 아닙니다. 결과는 `orders()` · `fills()` 로 봅니다.
 - 주문 상태: `received`(받음) → `accepted`(걸림) → `partially_filled` → `filled`, 또는 `rejected`(거부, `reason` 에 오류 코드) · `cancelled`(거둠) · `unknown`(결과 모름).
 - 수량은 **정수(주)** 입니다. 시장가에는 `price` 를 주지 않습니다. 시장가의 유효 기간은 `day` 만 됩니다.
-- 시장가는 **정규장에만** 받습니다(국내 평일 09:00~15:30 KST, 미국 평일 09:30~16:00 뉴욕 시각). 창구는 휴일표를 보지 않습니다. 휴일에 낸 시장가는 받은 뒤 `rejected` 로 끝납니다. 지정가는 장 밖에도 받습니다.
+- 시장가는 **정규장에만** 받습니다(국내 평일 09:00~15:30 KST, 미국 평일 09:30~16:00 뉴욕 시각). 휴장일과 장 밖에 낸 시장가는 `MARKET_CLOSED` 로 거절됩니다. 한국은 새해 첫 거래일에 10:00 에 열고, 미국은 조기 폐장 날에 일찍 닫습니다. 지정가는 장 밖에도 받습니다.
 - 지정가는 **호가 단위**에 맞아야 합니다.
   - 국내: 2천 원 미만 1원 · 5천 원 미만 5원 · 2만 원 미만 10원 · 5만 원 미만 50원 · 20만 원 미만 100원 · 50만 원 미만 500원 · 그 이상 1,000원
   - 미국: 1달러 이상 0.01 · 미만 0.0001
@@ -382,12 +382,15 @@ def toss(path, token=None, account=None, body=None, **query):
     return out if token is None else out["result"]
 
 
-def read_signal(token, now):
+def read_signal(token, now, ordering):
     """어제까지의 종가로 (어제 위였나, 그제 위였나, 어제 종가). 휴장이면 None."""
     today = now.date().isoformat()
     calendar = toss("/api/v1/market-calendar/KR", token, date=today)
-    if not (calendar["today"].get("integrated") or {}).get("regularMarket"):
+    market = (calendar["today"].get("integrated") or {}).get("regularMarket")
+    if not market:
         return None
+    if ordering and now.isoformat()[:16] <= market["startTime"][:16]:   # 새해 첫 거래일은 10시에 엽니다
+        sys.exit("아직 장이 열리지 않았습니다. 장이 열린 뒤 다시 실행하십시오.")
     candles = toss("/api/v1/candles", token, symbol=SYMBOL, interval="1d", count=LONG + 10)["candles"]
     days = sorted((c["timestamp"][:10], float(c["closePrice"])) for c in candles)
     days = [d for d in days if d[0] < today]   # 오늘 봉은 아직 안 끝났으므로 뺍니다
@@ -456,7 +459,7 @@ def main(mode, now):
         key = json.load(f)
     token = toss("/oauth2/token", body={"grant_type": "client_credentials", "client_id": key["client_id"],
                                         "client_secret": key["client_secret"]})["access_token"]
-    signal = read_signal(token, now)
+    signal = read_signal(token, now, bool(mode))
     if signal is None:
         return "오늘은 휴장입니다"
     above, was_above, price = signal
@@ -493,7 +496,7 @@ if __name__ == "__main__":
 | 2 | `python golden_cross.py paper` | Y2K 모의 계좌에 주문합니다. 몇 주 돌려 보십시오 |
 | 3 | `python golden_cross.py live` | 토스증권 실제 계좌에 주문합니다. **실제 돈이 나갑니다** |
 
-- 평일 오전 9시 5분에 하루 한 번 돌립니다. 윈도우는 작업 스케줄러, 리눅스는 cron 에 등록합니다. PC 가 켜져 있어야 합니다.
+- 평일 오전 9시 5분에 하루 한 번 돌립니다. 윈도우는 작업 스케줄러, 리눅스는 cron 에 등록합니다. PC 가 켜져 있어야 합니다. 새해 첫 거래일은 10시에 열므로 그날만 10시 5분에 직접 한 번 실행하십시오.
 - 돌리기 전에 과거 자료로 먼저 시험하십시오. 수수료 · 세금을 넣고, 그냥 들고 있었을 때와 비교합니다.
 - 토스증권에는 모의투자가 없습니다. `live` 는 `BUDGET` 을 작게 바꿔 시작하십시오.
 - `live` 는 그 계좌의 이 종목 보유를 **전부** 팝니다. 따로 들고 있는 종목이면 쓰지 마십시오.
