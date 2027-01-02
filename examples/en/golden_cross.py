@@ -42,12 +42,15 @@ def toss(path, token=None, account=None, body=None, **query):
     return out if token is None else out["result"]
 
 
-def read_signal(token, now):
+def read_signal(token, now, ordering):
     """From closes up to yesterday: (above yesterday, above the day before, last close). None on a holiday."""
     today = now.date().isoformat()
     calendar = toss("/api/v1/market-calendar/KR", token, date=today)
-    if not (calendar["today"].get("integrated") or {}).get("regularMarket"):
+    market = (calendar["today"].get("integrated") or {}).get("regularMarket")
+    if not market:
         return None
+    if ordering and now.isoformat()[:16] <= market["startTime"][:16]:   # the first trading day of the year opens at 10:00
+        sys.exit("The market is not open yet. Run this again after it opens.")
     candles = toss("/api/v1/candles", token, symbol=SYMBOL, interval="1d", count=LONG + 10)["candles"]
     days = sorted((c["timestamp"][:10], float(c["closePrice"])) for c in candles)
     days = [d for d in days if d[0] < today]   # today's bar is not finished, so leave it out
@@ -116,7 +119,7 @@ def main(mode, now):
         key = json.load(f)
     token = toss("/oauth2/token", body={"grant_type": "client_credentials", "client_id": key["client_id"],
                                         "client_secret": key["client_secret"]})["access_token"]
-    signal = read_signal(token, now)
+    signal = read_signal(token, now, bool(mode))
     if signal is None:
         return "The market is closed today"
     above, was_above, price = signal

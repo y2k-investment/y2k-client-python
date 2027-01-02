@@ -42,12 +42,15 @@ def toss(path, token=None, account=None, body=None, **query):
     return out if token is None else out["result"]
 
 
-def read_signal(token, now):
+def read_signal(token, now, ordering):
     """어제까지의 종가로 (어제 위였나, 그제 위였나, 어제 종가). 휴장이면 None."""
     today = now.date().isoformat()
     calendar = toss("/api/v1/market-calendar/KR", token, date=today)
-    if not (calendar["today"].get("integrated") or {}).get("regularMarket"):
+    market = (calendar["today"].get("integrated") or {}).get("regularMarket")
+    if not market:
         return None
+    if ordering and now.isoformat()[:16] <= market["startTime"][:16]:   # 새해 첫 거래일은 10시에 엽니다
+        sys.exit("아직 장이 열리지 않았습니다. 장이 열린 뒤 다시 실행하십시오.")
     candles = toss("/api/v1/candles", token, symbol=SYMBOL, interval="1d", count=LONG + 10)["candles"]
     days = sorted((c["timestamp"][:10], float(c["closePrice"])) for c in candles)
     days = [d for d in days if d[0] < today]   # 오늘 봉은 아직 안 끝났으므로 뺍니다
@@ -116,7 +119,7 @@ def main(mode, now):
         key = json.load(f)
     token = toss("/oauth2/token", body={"grant_type": "client_credentials", "client_id": key["client_id"],
                                         "client_secret": key["client_secret"]})["access_token"]
-    signal = read_signal(token, now)
+    signal = read_signal(token, now, bool(mode))
     if signal is None:
         return "오늘은 휴장입니다"
     above, was_above, price = signal
